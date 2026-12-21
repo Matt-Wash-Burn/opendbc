@@ -264,7 +264,8 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
     ret.steerFaultTemporary = cp.vl["MDPS"]["MDPS_LkaFailSta"] != 0
     if self.is_canfd_angle_steering:
       ret.steerFaultTemporary = ret.steerFaultTemporary or cp.vl["MDPS"]["MDPS_ADAS_AciFltSig_Lv2"] != 0
-      grip = cp.vl["HOD_FD_01_100ms_ALT" if is_lx3_hda2 else "HOD_FD_01_100ms"]["HOD_Dir_Status"]
+      hod_msg = "HOD_FD_01_100ms_ALT" if is_lx3_hda2 else "HOD_FD_01_100ms"
+      grip = cp.vl[hod_msg]["HOD_Dir_Status"]
       self.hands_on_steering_grip = 0 if is_lx3_hda2 and grip > 4 else grip
       self.imu_lateral_acceleration = cp.vl["IMU_01_10ms"]["IMU_LatAccelVal"] * 9.81  # m/s^2
     ret.steeringPressed = self.update_steering_pressed(abs(ret.steeringTorque) > self.params.STEER_THRESHOLD, 5)
@@ -337,18 +338,22 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
 
   def get_can_parsers_canfd(self, CP):
     msgs = []
-    half_rate_msgs = ("ACCELERATOR_ALT", "GEAR_SHIFTER") if CP.carFingerprint == CAR.HYUNDAI_PALISADE_HEV_LX3_HDA2 else ()
     if not (CP.flags & HyundaiFlags.CANFD_ALT_BUTTONS):
       # TODO: this can be removed once we add dynamic support to vl_all
       msgs += [
         # this message is 50Hz but the ECU frequently stops transmitting for ~0.5s
         ("CRUISE_BUTTONS", 1)
       ]
-    msgs += [(name, 50) for name in half_rate_msgs]
+    half_rate_msgs = []
+    if CP.carFingerprint == CAR.HYUNDAI_PALISADE_HEV_LX3_HDA2:
+      # The LX3 gateway forwards every other accelerator and gear frame.
+      half_rate_msgs = ["ACCELERATOR_ALT", "GEAR_SHIFTER"]
+      msgs += [(name, 50) for name in half_rate_msgs]
+
     ecan = CANParser(DBC[CP.carFingerprint][Bus.pt], msgs, CanBus(CP).ECAN)
-    # The LX3 gateway forwards every other frame for these two messages.
-    for name in half_rate_msgs:
-      ecan.message_states[ecan.dbc.name_to_msg[name].address].counter_step = 2
+    for state in ecan.message_states.values():
+      if state.name in half_rate_msgs:
+        state.counter_step = 2
     return {
       Bus.pt: ecan,
       Bus.cam: CANParser(DBC[CP.carFingerprint][Bus.pt], [], CanBus(CP).CAM),
