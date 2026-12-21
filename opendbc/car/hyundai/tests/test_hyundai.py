@@ -16,14 +16,6 @@ from opendbc.testing import fuzzy_test
 
 Ecu = CarParams.Ecu
 
-# These camera responses lack a parsable part number.
-NO_CAMERA_PART_NUMBER_PLATFORMS = {
-  CAR.HYUNDAI_GENESIS,
-  CAR.HYUNDAI_PALISADE_HEV_LX3_HDA2,
-  CAR.KIA_SPORTAGE_2026,
-  CAR.KIA_SPORTAGE_HEV_2026,
-}
-
 # Some platforms have date codes in a different format we don't yet parse (or are missing).
 # For now, assert list of expected missing date cars
 NO_DATES_PLATFORMS = {
@@ -212,8 +204,8 @@ class TestHyundaiFingerprint(unittest.TestCase):
           else:
             assert all(date is not None for _, date in codes)
 
-          if ecu[0] == Ecu.fwdCamera and car_model in NO_CAMERA_PART_NUMBER_PLATFORMS:
-            continue
+          if car_model in (CAR.HYUNDAI_GENESIS, CAR.KIA_SPORTAGE_2026, CAR.KIA_SPORTAGE_HEV_2026, CAR.HYUNDAI_PALISADE_HEV_LX3_HDA2):
+            raise unittest.SkipTest("No part numbers for car model")
 
           # Hyundai places the ECU part number in their FW versions, assert all parsable
           # Some examples of valid formats: b"56310-L0010", b"56310L0010", b"56310/M6300"

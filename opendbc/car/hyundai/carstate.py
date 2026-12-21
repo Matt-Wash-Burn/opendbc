@@ -267,8 +267,11 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
       hod_msg = "HOD_FD_01_100ms_ALT" if is_lx3_hda2 else "HOD_FD_01_100ms"
       grip = cp.vl[hod_msg]["HOD_Dir_Status"]
       self.hands_on_steering_grip = 0 if is_lx3_hda2 and grip > 4 else grip
+      torque_overriding = abs(ret.steeringTorque) > self.params.STEER_THRESHOLD
+      ret.steeringPressed = self.update_steering_pressed(torque_overriding, 5)
       self.imu_lateral_acceleration = cp.vl["IMU_01_10ms"]["IMU_LatAccelVal"] * 9.81  # m/s^2
-    ret.steeringPressed = self.update_steering_pressed(abs(ret.steeringTorque) > self.params.STEER_THRESHOLD, 5)
+    else:
+      ret.steeringPressed = self.update_steering_pressed(abs(ret.steeringTorque) > self.params.STEER_THRESHOLD, 5)
 
     if is_lx3_hda2:
       ret.leftBlinker = bool(cp.vl["TURN_SIGNAL_STATUS"]["LEFT_TURN_ACTIVE"])
