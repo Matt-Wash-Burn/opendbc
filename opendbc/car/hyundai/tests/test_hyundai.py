@@ -204,8 +204,10 @@ class TestHyundaiFingerprint(unittest.TestCase):
           else:
             assert all(date is not None for _, date in codes)
 
-          if car_model in (CAR.HYUNDAI_GENESIS, CAR.HYUNDAI_PALISADE_HEV_LX3_HDA2, CAR.KIA_SPORTAGE_2026, CAR.KIA_SPORTAGE_HEV_2026):
-            raise unittest.SkipTest("No part numbers for car model")
+          # These camera responses lack a parsable part number.
+          if ecu[0] == Ecu.fwdCamera and car_model in (CAR.HYUNDAI_GENESIS, CAR.HYUNDAI_PALISADE_HEV_LX3_HDA2,
+                                                       CAR.KIA_SPORTAGE_2026, CAR.KIA_SPORTAGE_HEV_2026):
+            continue
 
           # Hyundai places the ECU part number in their FW versions, assert all parsable
           # Some examples of valid formats: b"56310-L0010", b"56310L0010", b"56310/M6300"

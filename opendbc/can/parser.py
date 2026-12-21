@@ -1,7 +1,7 @@
 import math
 import numbers
 from collections import defaultdict, deque
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from opendbc.car.carlog import carlog
@@ -118,8 +118,7 @@ class VLDict(dict):
 
 
 class CANParser:
-  def __init__(self, dbc_name: str, messages: Sequence[tuple[str | int, float]], bus: int, *,
-               counter_steps: Mapping[str | int, int] | None = None):
+  def __init__(self, dbc_name: str, messages: Sequence[tuple[str | int, float]], bus: int):
     self.dbc_name: str = dbc_name
     self.bus: int = bus
     self.dbc = DBC(dbc_name)
@@ -130,7 +129,6 @@ class CANParser:
     self.addresses: set[int] = set()
     self.message_states: dict[int, MessageState] = {}
 
-    counter_steps = counter_steps or {}
     for name_or_addr, freq in messages:
       if isinstance(name_or_addr, numbers.Number):
         msg = self.dbc.addr_to_msg.get(int(name_or_addr))
@@ -141,14 +139,14 @@ class CANParser:
       if msg.address in self.addresses:
         raise RuntimeError("Duplicate Message Check: %d" % msg.address)
 
-      self._add_message(name_or_addr, freq, counter_step=counter_steps.get(name_or_addr, 1))
+      self._add_message(name_or_addr, freq)
 
     self.can_invalid_cnt: int = CAN_INVALID_CNT
     self.last_nonempty_nanos: int = 0
     self._last_update_nanos: int = 0
     self._last_invalid_log_nanos: int | None = None
 
-  def _add_message(self, name_or_addr: str | int, freq: float | None = None, *, counter_step: int = 1) -> None:
+  def _add_message(self, name_or_addr: str | int, freq: float | None = None) -> None:
     if isinstance(name_or_addr, numbers.Number):
       msg = self.dbc.addr_to_msg.get(int(name_or_addr))
     else:
@@ -174,7 +172,6 @@ class CANParser:
       ignore_alive=freq is not None and math.isnan(freq),
       ignore_checksum=self.dbc.checksum_state.ignore_checksum if self.dbc.checksum_state else False,
       ignore_counter=self.dbc.checksum_state.ignore_counter if self.dbc.checksum_state else False,
-      counter_step=counter_step,
     )
     if freq is not None and freq > 0:
       state.frequency = freq
