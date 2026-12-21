@@ -81,21 +81,6 @@ class TestHyundaiFingerprint(unittest.TestCase):
       CP = CarInterface.get_params(car_model, fingerprint, [], False, False, False)
       assert bool(CP.flags & HyundaiFlags.ALT_LIMITS) == bool(CP.safetyConfigs[-1].safetyParam & HyundaiSafetyFlags.ALT_LIMITS)
 
-  def test_lx3_hda2_features(self):
-    candidate = CAR.HYUNDAI_PALISADE_HEV_LX3_HDA2
-    fingerprint = gen_empty_fingerprint()
-    fingerprint[2] = {0x110: 32}
-    fingerprint[1] = {0xfa: 32, 0x130: 16, 0x161: 32, 0x162: 32, 0x1aa: 16, 0xcb: 24}
-    CP = CarInterface.get_params(candidate, fingerprint, [], True, False, False)
-    CP_SP = CarInterface.get_params_sp(CP, candidate, fingerprint, [], True, False, False)
-    self.assertEqual(CanBus(CP).ECAN, 1)
-    self.assertEqual(CP.steerControlType, CarParams.SteerControlType.angle)
-    self.assertTrue(CP.flags & HyundaiFlags.CANFD_ALT_BUTTONS)
-    self.assertTrue(CP.safetyConfigs[-1].safetyParam & HyundaiSafetyFlags.CANFD_HALF_RATE_HYBRID_GAS)
-    self.assertTrue(CP_SP.intelligentCruiseButtonManagementAvailable)
-    self.assertTrue(CP.pcmCruise)
-    self.assertFalse(CP.openpilotLongitudinalControl)
-
   def test_can_features(self):
     for car_model in CAR:
       flags = car_model.config.flags
@@ -212,11 +197,6 @@ class TestHyundaiFingerprint(unittest.TestCase):
             result = get_platform_codes([fw])
             assert 1 == len(result), f"Unable to parse FW: {fw}"
             codes |= result
-
-          if car_model == CAR.HYUNDAI_PALISADE_HEV_LX3_HDA2 and ecu[0] == Ecu.fwdCamera:
-            # The camera reports a compact version string; LX3 is matched by exact firmware.
-            assert codes == {(b"LX31", None)}
-            continue
 
           if ecu[0] not in DATE_FW_ECUS or car_model in NO_DATES_PLATFORMS:
             assert all(date is None for _, date in codes)

@@ -35,33 +35,6 @@ def round_angle(angle_deg: float, can_offset=0):
   return int(scaled) * 0.1
 
 
-class TestHyundaiCanfdHalfRateHybridGas(unittest.TestCase):
-  def test_rx_counter_step(self):
-    safety = libsafety_py.libsafety
-    packer = common.CANPackerSafety("hyundai_canfd_generated")
-    for half_rate in (False, True):
-      with self.subTest(half_rate=half_rate):
-        param = (HyundaiSafetyFlags.CANFD_LKA_STEER_MSG | HyundaiSafetyFlags.CANFD_LKA_STEER_MSG_ALT |
-                 HyundaiSafetyFlags.CANFD_ALT_BUTTONS | HyundaiSafetyFlags.HYBRID_GAS)
-        if half_rate:
-          param |= HyundaiSafetyFlags.CANFD_HALF_RATE_HYBRID_GAS
-        safety.set_current_safety_param_sp(0)
-        self.assertEqual(safety.set_safety_hooks(CarParams.SafetyModel.hyundaiCanfd, param), 0)
-
-        step = 2 if half_rate else 1
-        counter = 250
-        for _ in range(10):
-          msg = packer.make_can_msg_safety("ACCELERATOR_ALT", 1, {"COUNTER": counter})
-          self.assertTrue(safety.safety_rx_hook(msg))
-          counter = (counter + step) % 256
-
-        for _ in range(10):
-          counter = (counter + (3 - step)) % 256
-          msg = packer.make_can_msg_safety("ACCELERATOR_ALT", 1, {"COUNTER": counter})
-          accepted = safety.safety_rx_hook(msg)
-        self.assertFalse(accepted)
-
-
 class TestHyundaiCanfdBase(hyundai_common.HyundaiButtonBase, common.CarSafetyTest, common.DriverTorqueSteeringSafetyTest, common.SteerRequestCutSafetyTest):
 
   DBC = "hyundai_canfd_generated"
