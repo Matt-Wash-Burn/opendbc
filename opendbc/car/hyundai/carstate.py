@@ -238,8 +238,8 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
     ret.brakePressed = cp.vl["TCS"]["DriverBraking"] == 1
 
     if self.is_lx3_hda2:
-      ret.doorOpen = bool(cp.vl["LX3_DOOR_STATUS"]["DRIVER_DOOR"] or cp.vl["LX3_DOOR_STATUS"]["PASSENGER_DOOR"])
-      ret.seatbeltUnlatched = cp.vl["LX3_SEATBELT_STATUS"]["DRIVER_SEATBELT"] != 1
+      ret.doorOpen = any([cp.vl["PDC_FD_03_200ms"]["Warn_DrvDrSwSta"], cp.vl["PDC_FD_03_200ms"]["Warn_AsstDrSwSta"]])
+      ret.seatbeltUnlatched = cp.vl["SEATBELT_STATUS"]["DRIVER_SEATBELT"] != 1
     else:
       ret.doorOpen = cp.vl["DOORS_SEATBELTS"]["DRIVER_DOOR"] == 1
       ret.seatbeltUnlatched = cp.vl["DOORS_SEATBELTS"]["DRIVER_SEATBELT"] == 0
@@ -264,12 +264,10 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
     ret.steerFaultTemporary = cp.vl["MDPS"]["MDPS_LkaFailSta"] != 0
     if self.is_canfd_angle_steering:
       ret.steerFaultTemporary = ret.steerFaultTemporary or cp.vl["MDPS"]["MDPS_ADAS_AciFltSig_Lv2"] != 0
-      if self.is_lx3_hda2:
-        self.hands_on_steering_grip = cp.vl["LX3_HANDS_ON_STATUS"]["HOD_Dir_Status"]
-        if self.hands_on_steering_grip > 4:
-          self.hands_on_steering_grip = 0
-      else:
-        self.hands_on_steering_grip = cp.vl["HOD_FD_01_100ms"]["HOD_Dir_Status"]
+      hod_msg = "HOD_FD_01_100ms_ALT" if self.is_lx3_hda2 else "HOD_FD_01_100ms"
+      self.hands_on_steering_grip = cp.vl[hod_msg]["HOD_Dir_Status"]
+      if self.is_lx3_hda2 and self.hands_on_steering_grip > 4:
+        self.hands_on_steering_grip = 0
       torque_overriding = abs(ret.steeringTorque) > self.params.STEER_THRESHOLD
       ret.steeringPressed = self.update_steering_pressed(torque_overriding, 5)
       self.imu_lateral_acceleration = cp.vl["IMU_01_10ms"]["IMU_LatAccelVal"] * 9.81  # m/s^2
@@ -277,8 +275,8 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
       ret.steeringPressed = self.update_steering_pressed(abs(ret.steeringTorque) > self.params.STEER_THRESHOLD, 5)
 
     if self.is_lx3_hda2:
-      ret.leftBlinker = bool(cp.vl["LX3_TURN_SIGNAL_STATUS"]["LEFT_TURN_ACTIVE"])
-      ret.rightBlinker = bool(cp.vl["LX3_TURN_SIGNAL_STATUS"]["RIGHT_TURN_ACTIVE"])
+      ret.leftBlinker = bool(cp.vl["TURN_SIGNAL_STATUS"]["LEFT_TURN_ACTIVE"])
+      ret.rightBlinker = bool(cp.vl["TURN_SIGNAL_STATUS"]["RIGHT_TURN_ACTIVE"])
     else:
       # TODO: alt signal usage may be described by cp.vl['BLINKERS']['USE_ALT_LAMP']
       left_blinker_sig, right_blinker_sig = "LEFT_LAMP", "RIGHT_LAMP"
@@ -288,12 +286,11 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
                                                                         cp.vl["BLINKERS"][right_blinker_sig])
 
     if self.CP.flags & HyundaiFlags.HAS_BSM:
+      left_bsm_sig, right_bsm_sig = "BCW_LtIndSta", "BCW_RtIndSta"
       if self.is_lx3_hda2:
-        ret.leftBlindspot = bool(cp.vl["ADAS_CMD_50_50ms"]["OSMrrLamp_LtIndSta"])
-        ret.rightBlindspot = bool(cp.vl["ADAS_CMD_50_50ms"]["OSMrrLamp_RtIndSta"])
-      else:
-        ret.leftBlindspot = bool(cp.vl["ADAS_CMD_50_50ms"]["BCW_LtIndSta"])
-        ret.rightBlindspot = bool(cp.vl["ADAS_CMD_50_50ms"]["BCW_RtIndSta"])
+        left_bsm_sig, right_bsm_sig = "OSMrrLamp_LtIndSta", "OSMrrLamp_RtIndSta"
+      ret.leftBlindspot = bool(cp.vl["ADAS_CMD_50_50ms"][left_bsm_sig])
+      ret.rightBlindspot = bool(cp.vl["ADAS_CMD_50_50ms"][right_bsm_sig])
 
     # cruise state
     # CAN FD cars enable on main button press, set available if no TCS faults preventing engagement
@@ -346,6 +343,7 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
 
   def get_can_parsers_canfd(self, CP):
     msgs = []
+    counter_steps = None
     if not (CP.flags & HyundaiFlags.CANFD_ALT_BUTTONS):
       # TODO: this can be removed once we add dynamic support to vl_all
       msgs += [
@@ -354,16 +352,11 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
       ]
     if self.is_lx3_hda2:
       msgs += [(self.accelerator_msg_canfd, 50), (self.gear_msg_canfd, 50)]
-
-    pt_parser = CANParser(DBC[CP.carFingerprint][Bus.pt], msgs, CanBus(CP).ECAN)
-    if self.is_lx3_hda2:
       # The gateway forwards every other frame for these two messages.
-      for state in pt_parser.message_states.values():
-        if state.name in ("ACCELERATOR_ALT", "GEAR_SHIFTER"):
-          state.counter_step = 2
+      counter_steps = {"ACCELERATOR_ALT": 2, "GEAR_SHIFTER": 2}
 
     return {
-      Bus.pt: pt_parser,
+      Bus.pt: CANParser(DBC[CP.carFingerprint][Bus.pt], msgs, CanBus(CP).ECAN, counter_steps=counter_steps),
       Bus.cam: CANParser(DBC[CP.carFingerprint][Bus.pt], [], CanBus(CP).CAM),
     }
 
