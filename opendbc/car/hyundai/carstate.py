@@ -300,11 +300,11 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
       ret.leftBlinker, ret.rightBlinker = self.update_blinker_from_lamp(50, cp.vl["BLINKERS"][f"LEFT_LAMP{alt}"],
                                                                         cp.vl["BLINKERS"][f"RIGHT_LAMP{alt}"])
     if self.CP.enableBsm:
-      if self.CP.carFingerprint in LX3_CARS:
-        # LX3 does not transmit ADAS_CMD_50_50ms (0x1ba) at expected position
-        ret.leftBlindspot = False
-        ret.rightBlindspot = False
-      else:
+      if is_lx3_hda2:
+        blindspot = cp.vl["ADAS_CMD_50_50ms"]
+        ret.leftBlindspot = bool(blindspot["OSMrrLamp_LtIndSta"])
+        ret.rightBlindspot = bool(blindspot["OSMrrLamp_RtIndSta"])
+      elif self.CP.carFingerprint not in LX3_CARS:
         ret.leftBlindspot = bool(cp.vl["ADAS_CMD_50_50ms"]["BCW_LtIndSta"])
         ret.rightBlindspot = bool(cp.vl["ADAS_CMD_50_50ms"]["BCW_RtIndSta"])
 
@@ -380,6 +380,8 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
         ("LX3_DOOR_STATUS", 5),
         ("LX3_TURN_SIGNAL_STATUS", 5),
       ]
+      if CP.enableBsm:
+        msgs.append(("ADAS_CMD_50_50ms", 20))
     if not (CP.flags & HyundaiFlags.CANFD_ALT_BUTTONS):
       if CP.carFingerprint not in LX3_CARS:
         msgs += [("CRUISE_BUTTONS", 1)]
