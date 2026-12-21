@@ -18,7 +18,6 @@ DEBUG_VARS = {
   'current_disengage_reason': lambda safety: safety.mads_get_current_disengage_reason(),
   'stock_acc_main': lambda safety: safety.get_acc_main_on(),
   'mads_acc_main': lambda safety: safety.get_mads_acc_main(),
-  'desired_angle_last': lambda safety: safety.get_desired_angle_last(),
   'angle_meas_min': lambda safety: safety.get_angle_meas_min(),
   'angle_meas_max': lambda safety: safety.get_angle_meas_max(),
 }
