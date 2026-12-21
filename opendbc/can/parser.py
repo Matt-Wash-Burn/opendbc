@@ -21,6 +21,7 @@ class MessageState:
   ignore_alive: bool = False
   ignore_checksum: bool = False
   ignore_counter: bool = False
+  counter_step: int = 1
   frequency: float = 0.0
   timeout_threshold: float = 1e5  # default to 1Hz threshold
   vals: list[float] = field(default_factory=list)
@@ -88,7 +89,7 @@ class MessageState:
     return True
 
   def update_counter(self, cur_count: int, max_counter: int) -> bool:
-    if (self.counter + 1) % (max_counter + 1) != cur_count:
+    if (self.counter + self.counter_step) % (max_counter + 1) != cur_count:
       self.counter_fail = min(self.counter_fail + 1, MAX_BAD_COUNTER)
     elif self.counter_fail > 0:
       self.counter_fail -= 1

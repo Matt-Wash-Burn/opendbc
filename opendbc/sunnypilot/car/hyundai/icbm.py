@@ -9,7 +9,8 @@ import numpy as np
 from opendbc.car import DT_CTRL, structs
 from opendbc.car.can_definitions import CanData
 from opendbc.car.hyundai import hyundaican, hyundaicanfd
-from opendbc.car.hyundai.values import HyundaiFlags, Buttons, CANFD_CAR
+from opendbc.car.hyundai.values import CAR, HyundaiFlags, Buttons, CANFD_CAR
+from opendbc.sunnypilot.car.hyundai.ccnc import create_ccnc_alt_buttons
 from opendbc.sunnypilot.car.intelligent_cruise_button_management_interface_base import IntelligentCruiseButtonManagementInterfaceBase
 
 ButtonType = structs.CarState.ButtonEvent.Type
@@ -45,20 +46,24 @@ class IntelligentCruiseButtonManagementInterface(IntelligentCruiseButtonManageme
     return can_sends
 
   def create_canfd_mock_button_messages(self, packer, CS, CAN, send_button) -> list[CanData]:
-    can_sends = []
-    if self.CP.flags & HyundaiFlags.CANFD_ALT_BUTTONS:
-      # TODO: resume for alt button cars
-      pass
-    else:
-      if (self.frame - self.last_button_frame) * DT_CTRL > 0.2:
-        self.button_frame += 1
-        button_counter_offset = [1, 1, 0, None][self.button_frame % 4]
-        if button_counter_offset is not None:
-          for _ in range(20):
-            can_sends.append(hyundaicanfd.create_buttons(packer, self.CP, CAN, (CS.buttons_counter + button_counter_offset) % 0xF, send_button))
-          self.last_button_frame = self.frame
+    alt_buttons = bool(self.CP.flags & HyundaiFlags.CANFD_ALT_BUTTONS)
+    if alt_buttons and self.CP.carFingerprint != CAR.HYUNDAI_PALISADE_HEV_LX3_HDA2:
+      return []
+    if (self.frame - self.last_button_frame) * DT_CTRL <= 0.2:
+      return []
 
-    return can_sends
+    self.button_frame += 1
+    button_counter_offset = [1, 1, 0, None][self.button_frame % 4]
+    if button_counter_offset is None:
+      return []
+
+    counter = CS.buttons_counter + button_counter_offset
+    if alt_buttons:
+      msg = create_ccnc_alt_buttons(packer, CAN, CS.cruise_buttons_msg, counter % 0x100, send_button)
+    else:
+      msg = hyundaicanfd.create_buttons(packer, self.CP, CAN, counter % 0xF, send_button)
+    self.last_button_frame = self.frame
+    return [msg] * 20
 
   def update_icbm(self, CS, CC_SP, packer, frame, last_button_frame, CAN) -> list[CanData]:
     can_sends = []
