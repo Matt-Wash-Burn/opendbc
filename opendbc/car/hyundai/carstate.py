@@ -226,6 +226,7 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
   def update_canfd(self, can_parsers) -> tuple[structs.CarState, structs.CarStateSP]:
     cp = can_parsers[Bus.pt]
     cp_cam = can_parsers[Bus.cam]
+    is_lx3_hda2 = self.CP.carFingerprint == CAR.HYUNDAI_PALISADE_HEV_LX3_HDA2
 
     ret = structs.CarState()
     ret_sp = structs.CarStateSP()
@@ -240,8 +241,11 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
 
     ret.brakePressed = cp.vl["TCS"]["DriverBraking"] == 1
 
-    if self.CP.carFingerprint in LX3_CARS:
-      # LX3 does not transmit DOORS_SEATBELTS (0x411) - skip these reads
+    if is_lx3_hda2:
+      door_status = cp.vl["LX3_DOOR_STATUS"]
+      ret.doorOpen = door_status["DRIVER_DOOR"] != 0 or door_status["PASSENGER_DOOR"] != 0
+      ret.seatbeltUnlatched = cp.vl["LX3_SEATBELT_STATUS"]["DRIVER_SEATBELT"] != 1
+    elif self.CP.carFingerprint in LX3_CARS:
       ret.doorOpen = False
       ret.seatbeltUnlatched = False
     else:
@@ -268,8 +272,10 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
     ret.steerFaultTemporary = cp.vl["MDPS"]["MDPS_LkaFailSta"] != 0
     if self.is_canfd_angle_steering:
       ret.steerFaultTemporary = ret.steerFaultTemporary or cp.vl["MDPS"]["MDPS_ADAS_AciFltSig_Lv2"] != 0
-      # LX3 doesn't transmit HOD_FD_01_100ms (0x2af) - skip hands-on detection via this message
-      if self.CP.carFingerprint not in LX3_CARS:
+      if is_lx3_hda2:
+        grip_status = cp.vl["LX3_HANDS_ON_STATUS"]["HOD_Dir_Status"]
+        self.hands_on_steering_grip = grip_status if 0 <= grip_status <= 4 else 0
+      elif self.CP.carFingerprint not in LX3_CARS:
         self.hands_on_steering_grip = cp.vl["HOD_FD_01_100ms"]["HOD_Dir_Status"]
       torque_overriding = abs(ret.steeringTorque) > self.params.STEER_THRESHOLD
       ret.steeringPressed = self.update_steering_pressed(torque_overriding, 5)
@@ -283,7 +289,11 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
       if not self.CP.flags & HyundaiFlags.CANFD_LKA_STEER_MSG:
         self.msg_161, self.msg_162, self.msg_1b5 = map(copy.copy, (cp_cam.vl["CCNC_0x161"], cp_cam.vl["CCNC_0x162"], cp_cam.vl["FR_CMR_03_50ms"]))
         self.cruise_info = copy.copy((cp_cam if self.CP.flags & HyundaiFlags.CANFD_CAMERA_SCC else cp).vl["SCC_CONTROL"])
-    if self.CP.carFingerprint in LX3_CARS:
+    if is_lx3_hda2:
+      turn_status = cp.vl["LX3_TURN_SIGNAL_STATUS"]
+      ret.leftBlinker = bool(turn_status["LEFT_TURN_ACTIVE"])
+      ret.rightBlinker = bool(turn_status["RIGHT_TURN_ACTIVE"])
+    elif self.CP.carFingerprint in LX3_CARS:
       # LX3 does not transmit BLINKERS (0x413) - blinker state unavailable
       ret.leftBlinker, ret.rightBlinker = False, False
     else:
@@ -365,6 +375,10 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
       msgs += [
         ("SCC_CONTROL", 50),
         ("FR_CMR_02_100ms", 10),
+        ("LX3_HANDS_ON_STATUS", 5),
+        ("LX3_SEATBELT_STATUS", 10),
+        ("LX3_DOOR_STATUS", 5),
+        ("LX3_TURN_SIGNAL_STATUS", 5),
       ]
     if not (CP.flags & HyundaiFlags.CANFD_ALT_BUTTONS):
       if CP.carFingerprint not in LX3_CARS:
