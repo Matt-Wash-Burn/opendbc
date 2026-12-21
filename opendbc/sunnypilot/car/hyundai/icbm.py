@@ -46,8 +46,7 @@ class IntelligentCruiseButtonManagementInterface(IntelligentCruiseButtonManageme
     return can_sends
 
   def create_canfd_mock_button_messages(self, packer, CS, CAN, send_button) -> list[CanData]:
-    alt_buttons = bool(self.CP.flags & HyundaiFlags.CANFD_ALT_BUTTONS)
-    if alt_buttons and self.CP.carFingerprint != CAR.HYUNDAI_PALISADE_HEV_LX3_HDA2:
+    if self.CP.flags & HyundaiFlags.CANFD_ALT_BUTTONS and self.CP.carFingerprint != CAR.HYUNDAI_PALISADE_HEV_LX3_HDA2:
       return []
     if (self.frame - self.last_button_frame) * DT_CTRL <= 0.2:
       return []
@@ -58,12 +57,10 @@ class IntelligentCruiseButtonManagementInterface(IntelligentCruiseButtonManageme
       return []
 
     counter = CS.buttons_counter + button_counter_offset
-    if alt_buttons:
-      msg = create_ccnc_alt_buttons(packer, CAN, CS.cruise_buttons_msg, counter % 0x100, send_button)
-    else:
-      msg = hyundaicanfd.create_buttons(packer, self.CP, CAN, counter % 0xF, send_button)
     self.last_button_frame = self.frame
-    return [msg] * 20
+    if self.CP.flags & HyundaiFlags.CANFD_ALT_BUTTONS:
+      return [create_ccnc_alt_buttons(packer, CAN, CS.cruise_buttons_msg, counter % 0x100, send_button)] * 20
+    return [hyundaicanfd.create_buttons(packer, self.CP, CAN, counter % 0xF, send_button)] * 20
 
   def update_icbm(self, CS, CC_SP, packer, frame, last_button_frame, CAN) -> list[CanData]:
     can_sends = []

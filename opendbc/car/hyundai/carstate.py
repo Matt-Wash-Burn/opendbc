@@ -71,6 +71,7 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
 
     self.params = CarControllerParams(CP)
     self.is_canfd_angle_steering = CP_SP.flags & HyundaiFlagsSP.CANFD_ANGLE_STEERING
+    self.is_lx3_hda2 = CP.carFingerprint == CAR.HYUNDAI_PALISADE_HEV_LX3_HDA2
     self.imu_lateral_acceleration = 0.0  # used for CAN FD cars with angle steering
     self.hands_on_steering_grip = 0
 
@@ -222,7 +223,6 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
   def update_canfd(self, can_parsers) -> tuple[structs.CarState, structs.CarStateSP]:
     cp = can_parsers[Bus.pt]
     cp_cam = can_parsers[Bus.cam]
-    is_lx3_hda2 = self.CP.carFingerprint == CAR.HYUNDAI_PALISADE_HEV_LX3_HDA2
 
     ret = structs.CarState()
     ret_sp = structs.CarStateSP()
@@ -237,9 +237,8 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
 
     ret.brakePressed = cp.vl["TCS"]["DriverBraking"] == 1
 
-    if is_lx3_hda2:
-      doors = cp.vl["LX3_DOOR_STATUS"]
-      ret.doorOpen = bool(doors["DRIVER_DOOR"] or doors["PASSENGER_DOOR"])
+    if self.is_lx3_hda2:
+      ret.doorOpen = bool(cp.vl["LX3_DOOR_STATUS"]["DRIVER_DOOR"] or cp.vl["LX3_DOOR_STATUS"]["PASSENGER_DOOR"])
       ret.seatbeltUnlatched = cp.vl["LX3_SEATBELT_STATUS"]["DRIVER_SEATBELT"] != 1
     else:
       ret.doorOpen = cp.vl["DOORS_SEATBELTS"]["DRIVER_DOOR"] == 1
@@ -265,9 +264,10 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
     ret.steerFaultTemporary = cp.vl["MDPS"]["MDPS_LkaFailSta"] != 0
     if self.is_canfd_angle_steering:
       ret.steerFaultTemporary = ret.steerFaultTemporary or cp.vl["MDPS"]["MDPS_ADAS_AciFltSig_Lv2"] != 0
-      if is_lx3_hda2:
-        grip_status = cp.vl["LX3_HANDS_ON_STATUS"]["HOD_Dir_Status"]
-        self.hands_on_steering_grip = grip_status if grip_status <= 4 else 0
+      if self.is_lx3_hda2:
+        self.hands_on_steering_grip = cp.vl["LX3_HANDS_ON_STATUS"]["HOD_Dir_Status"]
+        if self.hands_on_steering_grip > 4:
+          self.hands_on_steering_grip = 0
       else:
         self.hands_on_steering_grip = cp.vl["HOD_FD_01_100ms"]["HOD_Dir_Status"]
       torque_overriding = abs(ret.steeringTorque) > self.params.STEER_THRESHOLD
@@ -276,19 +276,24 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
     else:
       ret.steeringPressed = self.update_steering_pressed(abs(ret.steeringTorque) > self.params.STEER_THRESHOLD, 5)
 
-    if is_lx3_hda2:
-      turn_signals = cp.vl["LX3_TURN_SIGNAL_STATUS"]
-      ret.leftBlinker = bool(turn_signals["LEFT_TURN_ACTIVE"])
-      ret.rightBlinker = bool(turn_signals["RIGHT_TURN_ACTIVE"])
+    if self.is_lx3_hda2:
+      ret.leftBlinker = bool(cp.vl["LX3_TURN_SIGNAL_STATUS"]["LEFT_TURN_ACTIVE"])
+      ret.rightBlinker = bool(cp.vl["LX3_TURN_SIGNAL_STATUS"]["RIGHT_TURN_ACTIVE"])
     else:
       # TODO: alt signal usage may be described by cp.vl['BLINKERS']['USE_ALT_LAMP']
-      alt = "_ALT" if self.CP.carFingerprint == CAR.HYUNDAI_KONA_EV_2ND_GEN or self.CP_SP.flags & HyundaiFlagsSP.CCNC else ""
-      ret.leftBlinker, ret.rightBlinker = self.update_blinker_from_lamp(50, cp.vl["BLINKERS"][f"LEFT_LAMP{alt}"],
-                                                                        cp.vl["BLINKERS"][f"RIGHT_LAMP{alt}"])
+      left_blinker_sig, right_blinker_sig = "LEFT_LAMP", "RIGHT_LAMP"
+      if self.CP.carFingerprint == CAR.HYUNDAI_KONA_EV_2ND_GEN or self.CP_SP.flags & HyundaiFlagsSP.CCNC:
+        left_blinker_sig, right_blinker_sig = "LEFT_LAMP_ALT", "RIGHT_LAMP_ALT"
+      ret.leftBlinker, ret.rightBlinker = self.update_blinker_from_lamp(50, cp.vl["BLINKERS"][left_blinker_sig],
+                                                                        cp.vl["BLINKERS"][right_blinker_sig])
+
     if self.CP.flags & HyundaiFlags.HAS_BSM:
-      blindspot = cp.vl["ADAS_CMD_50_50ms"]
-      ret.leftBlindspot = bool(blindspot["OSMrrLamp_LtIndSta" if is_lx3_hda2 else "BCW_LtIndSta"])
-      ret.rightBlindspot = bool(blindspot["OSMrrLamp_RtIndSta" if is_lx3_hda2 else "BCW_RtIndSta"])
+      if self.is_lx3_hda2:
+        ret.leftBlindspot = bool(cp.vl["ADAS_CMD_50_50ms"]["OSMrrLamp_LtIndSta"])
+        ret.rightBlindspot = bool(cp.vl["ADAS_CMD_50_50ms"]["OSMrrLamp_RtIndSta"])
+      else:
+        ret.leftBlindspot = bool(cp.vl["ADAS_CMD_50_50ms"]["BCW_LtIndSta"])
+        ret.rightBlindspot = bool(cp.vl["ADAS_CMD_50_50ms"]["BCW_RtIndSta"])
 
     # cruise state
     # CAN FD cars enable on main button press, set available if no TCS faults preventing engagement
@@ -347,12 +352,11 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
         # this message is 50Hz but the ECU frequently stops transmitting for ~0.5s
         ("CRUISE_BUTTONS", 1)
       ]
-    is_lx3_hda2 = CP.carFingerprint == CAR.HYUNDAI_PALISADE_HEV_LX3_HDA2
-    if is_lx3_hda2:
+    if self.is_lx3_hda2:
       msgs += [(self.accelerator_msg_canfd, 50), (self.gear_msg_canfd, 50)]
 
     pt_parser = CANParser(DBC[CP.carFingerprint][Bus.pt], msgs, CanBus(CP).ECAN)
-    if is_lx3_hda2:
+    if self.is_lx3_hda2:
       # The gateway forwards every other frame for these two messages.
       for state in pt_parser.message_states.values():
         if state.name in ("ACCELERATOR_ALT", "GEAR_SHIFTER"):
