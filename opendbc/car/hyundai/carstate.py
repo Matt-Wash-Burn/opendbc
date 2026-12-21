@@ -263,8 +263,7 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
       ret.steeringPressed = self.update_steering_pressed(abs(ret.steeringTorque) > self.params.STEER_THRESHOLD, 5)
 
     if self.CP.carFingerprint == CAR.HYUNDAI_PALISADE_HEV_LX3_HDA2:
-      doors = cp.vl["PDC_FD_03_200ms"]
-      ret.doorOpen = any((doors["Warn_DrvDrSwSta"], doors["Warn_AsstDrSwSta"]))
+      ret.doorOpen = any([cp.vl["PDC_FD_03_200ms"]["Warn_DrvDrSwSta"], cp.vl["PDC_FD_03_200ms"]["Warn_AsstDrSwSta"]])
       ret.seatbeltUnlatched = cp.vl["SEATBELT_STATUS"]["DRIVER_SEATBELT"] != 1
       ret.leftBlinker = bool(cp.vl["TURN_SIGNAL_STATUS"]["LEFT_TURN_ACTIVE"])
       ret.rightBlinker = bool(cp.vl["TURN_SIGNAL_STATUS"]["RIGHT_TURN_ACTIVE"])
