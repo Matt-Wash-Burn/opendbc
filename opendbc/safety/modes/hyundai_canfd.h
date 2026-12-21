@@ -30,20 +30,21 @@
 
 // *** Addresses checked in rx hook ***
 // EV, ICE, HYBRID: ACCELERATOR (0x35), ACCELERATOR_BRAKE_ALT (0x100), ACCELERATOR_ALT (0x105)
-#define HYUNDAI_CANFD_COMMON_RX_CHECKS(pt_bus, hybrid_gas_hz, hybrid_gas_step)                                             \
+#define HYUNDAI_CANFD_COMMON_RX_CHECKS(pt_bus, half_rate_hybrid_gas)                                        \
   {.msg = {{0x35, (pt_bus), 32, 100U, .max_counter = 0xffU, .ignore_quality_flag = true},                  \
            {0x100, (pt_bus), 32, 100U, .max_counter = 0xffU, .ignore_quality_flag = true},                 \
-           {0x105, (pt_bus), 32, (hybrid_gas_hz), .max_counter = 0xffU, .counter_step = (hybrid_gas_step), .ignore_quality_flag = true}}}, \
+           {0x105, (pt_bus), 32, ((half_rate_hybrid_gas) ? 50U : 100U), .max_counter = 0xffU,               \
+            .ignore_quality_flag = true, .double_counter_step = (half_rate_hybrid_gas)}}},                 \
   {.msg = {{0x175, (pt_bus), 24, 50U, .max_counter = 0xffU, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
   {.msg = {{0xa0, (pt_bus), 24, 100U, .max_counter = 0xffU, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
   {.msg = {{0xea, (pt_bus), 24, 100U, .max_counter = 0xffU, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
 
 #define HYUNDAI_CANFD_STD_BUTTONS_RX_CHECKS(pt_bus)                                                                                            \
-  HYUNDAI_CANFD_COMMON_RX_CHECKS(pt_bus, 100U, 1U)                                                                                             \
+  HYUNDAI_CANFD_COMMON_RX_CHECKS(pt_bus, false)                                                                                                \
   {.msg = {{0x1cf, (pt_bus), 8, 50U, .ignore_checksum = true, .max_counter = 0xfU, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
 
-#define HYUNDAI_CANFD_ALT_BUTTONS_RX_CHECKS(pt_bus, hybrid_gas_hz, hybrid_gas_step)                                                               \
-  HYUNDAI_CANFD_COMMON_RX_CHECKS(pt_bus, hybrid_gas_hz, hybrid_gas_step)                                                                         \
+#define HYUNDAI_CANFD_ALT_BUTTONS_RX_CHECKS(pt_bus, half_rate_hybrid_gas)                                                                      \
+  HYUNDAI_CANFD_COMMON_RX_CHECKS(pt_bus, half_rate_hybrid_gas)                                                                                \
   {.msg = {{0x1aa, (pt_bus), 16, 50U, .ignore_checksum = true, .max_counter = 0xffU, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
 
 // SCC_CONTROL (from ADAS unit or camera)
@@ -375,7 +376,7 @@ static safety_config hyundai_canfd_init(uint16_t param) {
       };
 
       static const RxCheck hyundai_canfd_alt_buttons_long_rx_checks[] = {
-        HYUNDAI_CANFD_ALT_BUTTONS_RX_CHECKS(0, 100U, 1U)
+        HYUNDAI_CANFD_ALT_BUTTONS_RX_CHECKS(0, false)
       };
 
       static const CanMsg hyundai_canfd_lfa_steering_camera_scc_tx_msgs[] = {
@@ -423,12 +424,12 @@ static safety_config hyundai_canfd_init(uint16_t param) {
       };
 
       static const RxCheck hyundai_canfd_lka_steer_msg_alt_buttons_rx_checks[] = {
-        HYUNDAI_CANFD_ALT_BUTTONS_RX_CHECKS(1, 100U, 1U)
+        HYUNDAI_CANFD_ALT_BUTTONS_RX_CHECKS(1, false)
         HYUNDAI_CANFD_SCC_ADDR_CHECK(1)
       };
 
       static const RxCheck hyundai_canfd_lka_steer_msg_half_rate_hybrid_gas_rx_checks[] = {
-        HYUNDAI_CANFD_ALT_BUTTONS_RX_CHECKS(1, 50U, 2U)
+        HYUNDAI_CANFD_ALT_BUTTONS_RX_CHECKS(1, true)
         HYUNDAI_CANFD_SCC_ADDR_CHECK(1)
       };
 
@@ -459,7 +460,7 @@ static safety_config hyundai_canfd_init(uint16_t param) {
       };
 
       static const RxCheck hyundai_canfd_alt_buttons_radar_scc_rx_checks[] = {
-        HYUNDAI_CANFD_ALT_BUTTONS_RX_CHECKS(0, 100U, 1U)
+        HYUNDAI_CANFD_ALT_BUTTONS_RX_CHECKS(0, false)
         HYUNDAI_CANFD_SCC_ADDR_CHECK(0)
       };
 
@@ -480,7 +481,7 @@ static safety_config hyundai_canfd_init(uint16_t param) {
       };
 
       static const RxCheck hyundai_canfd_alt_buttons_rx_checks[] = {
-        HYUNDAI_CANFD_ALT_BUTTONS_RX_CHECKS(0, 100U, 1U)
+        HYUNDAI_CANFD_ALT_BUTTONS_RX_CHECKS(0, false)
         HYUNDAI_CANFD_SCC_ADDR_CHECK(2)
       };
 
