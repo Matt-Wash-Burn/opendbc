@@ -284,7 +284,6 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
         left_blinker_sig, right_blinker_sig = "LEFT_LAMP_ALT", "RIGHT_LAMP_ALT"
       ret.leftBlinker, ret.rightBlinker = self.update_blinker_from_lamp(50, cp.vl["BLINKERS"][left_blinker_sig],
                                                                         cp.vl["BLINKERS"][right_blinker_sig])
-
     if self.CP.flags & HyundaiFlags.HAS_BSM:
       left_bsm_sig, right_bsm_sig = "BCW_LtIndSta", "BCW_RtIndSta"
       if self.is_lx3_hda2:
@@ -354,7 +353,6 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
       msgs += [(self.accelerator_msg_canfd, 50), (self.gear_msg_canfd, 50)]
       # The gateway forwards every other frame for these two messages.
       counter_steps = {"ACCELERATOR_ALT": 2, "GEAR_SHIFTER": 2}
-
     return {
       Bus.pt: CANParser(DBC[CP.carFingerprint][Bus.pt], msgs, CanBus(CP).ECAN, counter_steps=counter_steps),
       Bus.cam: CANParser(DBC[CP.carFingerprint][Bus.pt], [], CanBus(CP).CAM),

@@ -46,21 +46,24 @@ class IntelligentCruiseButtonManagementInterface(IntelligentCruiseButtonManageme
     return can_sends
 
   def create_canfd_mock_button_messages(self, packer, CS, CAN, send_button) -> list[CanData]:
-    if self.CP.flags & HyundaiFlags.CANFD_ALT_BUTTONS and not self.CP_SP.intelligentCruiseButtonManagementAvailable:
-      return []
-    if (self.frame - self.last_button_frame) * DT_CTRL <= 0.2:
-      return []
-
-    self.button_frame += 1
-    button_counter_offset = [1, 1, 0, None][self.button_frame % 4]
-    if button_counter_offset is None:
+    alt_buttons = self.CP.flags & HyundaiFlags.CANFD_ALT_BUTTONS
+    if alt_buttons and not self.CP_SP.intelligentCruiseButtonManagementAvailable:
       return []
 
-    counter = CS.buttons_counter + button_counter_offset
-    self.last_button_frame = self.frame
-    if self.CP.flags & HyundaiFlags.CANFD_ALT_BUTTONS:
-      return [create_ccnc_alt_buttons(packer, CAN, CS.cruise_buttons_msg, counter, send_button)] * 20
-    return [hyundaicanfd.create_buttons(packer, self.CP, CAN, counter % 0xF, send_button)] * 20
+    can_sends = []
+    if (self.frame - self.last_button_frame) * DT_CTRL > 0.2:
+      self.button_frame += 1
+      button_counter_offset = [1, 1, 0, None][self.button_frame % 4]
+      if button_counter_offset is not None:
+        counter = CS.buttons_counter + button_counter_offset
+        if alt_buttons:
+          can_sends.extend([create_ccnc_alt_buttons(packer, CAN, CS.cruise_buttons_msg, counter, send_button)] * 20)
+        else:
+          for _ in range(20):
+            can_sends.append(hyundaicanfd.create_buttons(packer, self.CP, CAN, counter % 0xF, send_button))
+        self.last_button_frame = self.frame
+
+    return can_sends
 
   def update_icbm(self, CS, CC_SP, packer, frame, last_button_frame, CAN) -> list[CanData]:
     can_sends = []
