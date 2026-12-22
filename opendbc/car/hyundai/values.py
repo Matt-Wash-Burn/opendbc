@@ -391,7 +391,6 @@ class CAR(Platforms):
     [HyundaiCarDocs("Hyundai Palisade Hybrid Calligraphy 2026", "Highway Driving Assist II & Lane Following Assist 2",
                    car_parts=CarParts.common([CarHarness.hyundai_t]))],
     CarSpecs(wheelbase=2.97, steerRatio=14.3),
-    flags=HyundaiFlags.CANFD_ALT_BUTTONS,
   )
   HYUNDAI_VELOSTER = HyundaiPlatformConfig(
     [HyundaiCarDocs("Hyundai Veloster 2019-20", min_enable_speed=5. * CV.MPH_TO_MS, car_parts=CarParts.common([CarHarness.hyundai_e]))],
