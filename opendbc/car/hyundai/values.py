@@ -390,7 +390,7 @@ class CAR(Platforms):
   HYUNDAI_PALISADE_HEV_LX3_HDA2 = HyundaiCanFDPlatformConfig(
     [HyundaiCarDocs("Hyundai Palisade Hybrid Calligraphy 2026", "Highway Driving Assist II & Lane Following Assist 2",
                    car_parts=CarParts.common([CarHarness.hyundai_t]))],
-    CarSpecs(wheelbase=2.97, steerRatio=13.72),
+    CarSpecs(wheelbase=2.97, steerRatio=14.3),
     flags=HyundaiFlags.CANFD_ALT_BUTTONS,
   )
   HYUNDAI_VELOSTER = HyundaiPlatformConfig(
